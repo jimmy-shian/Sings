@@ -133,7 +133,12 @@ public class StartupAdPlugin extends Plugin {
             return false;
         }
         float density = activity.getResources().getDisplayMetrics().density;
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) adView.getLayoutParams();
+        // NativeAdView 尚未加入父容器時 LayoutParams 為 null，須安全建立。
+        ViewGroup.LayoutParams raw = adView.getLayoutParams();
+        FrameLayout.LayoutParams lp = (raw instanceof FrameLayout.LayoutParams)
+            ? (FrameLayout.LayoutParams) raw
+            : new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = Math.round(xDp * density);
         lp.topMargin = Math.round(yDp * density);
         adView.setLayoutParams(lp);
