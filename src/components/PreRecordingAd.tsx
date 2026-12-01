@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React from 'react';
 import { AdSenseSlot } from './AdSenseSlot';
-import { showNativeAdInSlot, hideNativeAdInSlot } from '../lib/startup-ad';
+import { DEFAULT_AD_DURATION_SEC, useAdCountdown } from '../hooks/useAdCountdown';
 import '../styles/ad.css';
 
 interface PreRecordingAdProps {
@@ -9,66 +9,21 @@ interface PreRecordingAdProps {
 }
 
 /** 統一倒數長度（秒） */
-const AD_DURATION = 5;
-/** 後門略過：5 秒內累計 5 次點擊 */
-const BACKDOOR_WINDOW = 5000;
-const BACKDOOR_CLICKS = 5;
+const AD_DURATION = DEFAULT_AD_DURATION_SEC;
 
 /**
  * 開唱前預備廣告：沿用 App 的 .modal-overlay / .modal-card 語言，
  * 內容是錄音前的裝置檢查提示 + 混音台面板廣告槽。
  */
 export const PreRecordingAd: React.FC<PreRecordingAdProps> = ({ visible, onFinish }) => {
-  const isBypassed = typeof window !== 'undefined' && localStorage.getItem('yesolve_ad_bypass') === 'true';
+  const { countdown, shouldRender, adSlotRef, handleBackdoorClick } = useAdCountdown({
+    visible,
+    durationSec: AD_DURATION,
+    adUnitKey: 'prerecording',
+    onFinish,
+  });
 
-  const [countdown, setCountdown] = useState(AD_DURATION);
-  const clickTimestampsRef = useRef<number[]>([]);
-  /** 廣告槽：原生平台上由 StartupAdPlugin 在這個位置放真正的 AdMob 原生進階廣告 */
-  const adSlotRef = useRef<HTMLDivElement | null>(null);
-
-  // 原生平台：廣告槽位置由 StartupAdPlugin 放真正的 AdMob 原生進階廣告；
-  // 只在「開啟 / 關閉」時增減，不隨倒數或父層重繪重新請求。
-  useEffect(() => {
-    if (!visible || isBypassed) return;
-    showNativeAdInSlot(adSlotRef.current, 'prerecording');
-    return () => hideNativeAdInSlot();
-  }, [visible, isBypassed]);
-
-  useEffect(() => {
-    if (!visible || isBypassed) {
-      if (isBypassed && visible) onFinish();
-      return;
-    }
-    setCountdown(AD_DURATION);
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          onFinish();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [visible, onFinish, isBypassed]);
-
-  if (!visible || isBypassed) return null;
-
-  // 後門略過：5 秒內累計 5 次點擊（彈窗標題 / 走帶列）
-  const handleBackdoorClick = () => {
-    const now = Date.now();
-    clickTimestampsRef.current = clickTimestampsRef.current.filter((t) => now - t <= BACKDOOR_WINDOW);
-    clickTimestampsRef.current.push(now);
-
-    if (clickTimestampsRef.current.length >= BACKDOOR_CLICKS) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('yesolve_ad_bypass', 'true');
-      }
-      onFinish();
-    }
-  };
+  if (!shouldRender) return null;
 
   return (
     <div className="sing-ad-modal-overlay" onClick={(e) => e.stopPropagation()}>

@@ -1,7 +1,7 @@
 import adResetConfig from '../../ad-reset-config.json';
-import React, { useState, useEffect, useRef } from 'react';
-import { showNativeAdInSlot, hideNativeAdInSlot } from '../lib/startup-ad';
+import React from 'react';
 import { AdSenseSlot } from './AdSenseSlot';
+import { DEFAULT_AD_DURATION_SEC, useAdCountdown } from '../hooks/useAdCountdown';
 import '../styles/ad.css';
 
 interface SplashAdProps {
@@ -10,10 +10,7 @@ interface SplashAdProps {
 }
 
 /** 統一倒數長度（秒） */
-const AD_DURATION = 5;
-/** 後門略過：5 秒內累計 5 次點擊 */
-const BACKDOOR_WINDOW = 5000;
-const BACKDOOR_CLICKS = 5;
+const AD_DURATION = DEFAULT_AD_DURATION_SEC;
 
 /**
  * 開場廣告：直接沿用 SingStudio 的「混音控制台」語言。
@@ -21,60 +18,15 @@ const BACKDOOR_CLICKS = 5;
  * 全部樣式取自 App.css 的 CSS 變數，看起來就是錄音室裡的一塊面板。
  */
 export const SplashAd: React.FC<SplashAdProps> = ({ onFinish, appName = 'SingStudio DAW' }) => {
-  if (typeof window !== 'undefined' && adResetConfig.token && localStorage.getItem('yesolve_ad_bypass_reset_token') !== adResetConfig.token) {
-    localStorage.setItem('yesolve_ad_bypass', 'false');
-    localStorage.setItem('yesolve_ad_bypass_reset_token', adResetConfig.token);
-  }
-  const isBypassed = typeof window !== 'undefined' && localStorage.getItem('yesolve_ad_bypass') === 'true';
+  const { countdown, shouldRender, adSlotRef, handleBackdoorClick } = useAdCountdown({
+    visible: true,
+    durationSec: AD_DURATION,
+    adUnitKey: 'splash',
+    resetConfig: adResetConfig,
+    onFinish,
+  });
 
-  const [countdown, setCountdown] = useState(AD_DURATION);
-  const clickTimestampsRef = useRef<number[]>([]);
-  /** 廣告槽：原生平台上由 StartupAdPlugin 在這個位置放真正的 AdMob 原生進階廣告 */
-  const adSlotRef = useRef<HTMLDivElement | null>(null);
-
-  // 原生平台：廣告槽位置由 StartupAdPlugin 放真正的 AdMob 原生進階廣告。
-  // 只在略過狀態變更時掛載／卸載，不隨父層重繪重新請求廣告。
-  useEffect(() => {
-    if (isBypassed) return;
-    showNativeAdInSlot(adSlotRef.current);
-    return () => hideNativeAdInSlot();
-  }, [isBypassed]);
-
-  useEffect(() => {
-    if (isBypassed) {
-      onFinish();
-      return;
-    }
-
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          onFinish();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [onFinish, isBypassed]);
-
-  if (isBypassed) return null;
-
-  // 後門略過：5 秒內累計 5 次點擊（面板標頭 / 走帶列）
-  const handleBackdoorClick = () => {
-    const now = Date.now();
-    clickTimestampsRef.current = clickTimestampsRef.current.filter((t) => now - t <= BACKDOOR_WINDOW);
-    clickTimestampsRef.current.push(now);
-
-    if (clickTimestampsRef.current.length >= BACKDOOR_CLICKS) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('yesolve_ad_bypass', 'true');
-      }
-      onFinish();
-    }
-  };
+  if (!shouldRender) return null;
 
   const elapsed = AD_DURATION - countdown;
   const mm = Math.floor(elapsed / 60);
