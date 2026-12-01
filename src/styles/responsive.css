@@ -1,0 +1,745 @@
+/* ==========================================================================
+   畫面捲動磁吸 (電腦版 60%~100% 視窗穩定吸附；手機端/小螢幕徹底移除)
+   ========================================================================== */
+@media (min-width: 961px) {
+  html, body {
+    scroll-snap-type: y proximity;
+  }
+  .workspace-grid {
+    scroll-snap-align: start;
+    scroll-margin-top: 64px;
+  }
+  #libraryPanel {
+    scroll-snap-align: start;
+    scroll-margin-top: 64px;
+  }
+}
+
+@media (max-width: 960px) {
+  html, body {
+    scroll-snap-type: none !important;
+  }
+  .workspace-grid,
+  .left-column,
+  .right-column,
+  .panel,
+  #libraryPanel,
+  .library-section {
+    scroll-snap-align: none !important;
+    scroll-snap-stop: normal !important;
+    scroll-margin-top: 0 !important;
+  }
+}
+
+/* ==========================================================================
+   行動端 / 小螢幕響應式適配 (@media max-width: 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  /* 全域縮小顯示與防溢出 */
+  html, body {
+    font-size: 14.5px;
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: hidden !important;
+    scroll-snap-type: none !important;
+  }
+
+  #root, .app {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden !important;
+  }
+
+  /* 頂部導航列：隱藏冗長標語，緊湊品牌與版本號，杜絕右側垂直單字擠壓 */
+  .top-nav {
+    padding: max(10px, var(--sat)) 12px 10px 12px;
+    gap: 8px;
+  }
+
+  .nav-hint {
+    display: none !important;
+  }
+
+  .logo {
+    gap: 6px;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .logo-text {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+
+  .badge-tag {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+
+  /* 主內容容器邊距 */
+  .main-content {
+    padding: 8px max(8px, var(--sal)) max(24px, calc(12px + var(--sab))) max(8px, var(--sar));
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden !important;
+    box-sizing: border-box;
+  }
+
+  /* 工作區網格改為單欄，嚴格禁止超出寬度 */
+  .workspace-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .left-column,
+  .right-column {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  /* 伴奏狀態列手機版寬度限制與排版 */
+  .track-status-bar {
+    padding: 10px 12px;
+    gap: 8px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .track-info {
+    width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .track-title-text {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 14px;
+  }
+
+  .track-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .track-actions {
+    width: 100%;
+  }
+
+  .track-actions .btn {
+    width: 100%;
+    justify-content: center;
+    padding: 6px 12px;
+  }
+
+  /* 面板緊湊邊距與邊界約束 */
+  .panel {
+    padding: 10px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  .panel-header {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px 10px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .panel-header .panel-tag {
+    display: none !important;
+  }
+
+  .panel-title {
+    font-size: 14px;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  /* 伴奏來源 vs 同步歌詞 頁籤：手機上 50%/50% 水平平分滿版 */
+  .tab-pill-group {
+    width: 100%;
+    display: flex;
+  }
+
+  .tab-pill-btn {
+    flex: 1;
+    text-align: center;
+    padding: 6px 4px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  #sourceModeBadge {
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+
+  /* 伴奏來源切換頁籤：獨立水平捲動容器，不撐大頁面。
+     與手機版 .panel-header (8px 10px) 視覺對齊：
+     扣除 .tab-btn 自身 1px 邊框，9px + 1px border = 10px，
+     與 .panel-header 左右 10px 內距精準對齊；gap/margin 與 header 統一 */
+  .tab-group {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    padding: 0 9px 8px;
+    gap: 6px;
+  }
+
+  .source-tab-group {
+    margin: 0 0 10px;
+  }
+
+  .tab-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  /* 時間軸縮放平移控制列：緊湊圖示化，避免寬度超出 */
+  .timeline-zoom-controls {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+
+  .timeline-zoom-controls .btn-sm {
+    padding: 4px 6px;
+    font-size: 11px;
+    min-width: 26px;
+  }
+
+  .zoom-badge {
+    font-size: 11px;
+    padding: 2px 4px;
+    min-width: 30px;
+  }
+
+  /* 通用按鈕縮小適配手機觸控 */
+  .btn {
+    font-size: 13px;
+    padding: 7px 12px;
+  }
+
+  .btn-sm {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+
+  /* 音軌狀態列：垂直堆疊，按鈕寬度撐滿，文字不重疊 */
+  .track-status-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .track-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .track-title-text {
+    white-space: normal;
+    word-break: break-word;
+    font-size: 14px;
+  }
+
+  .track-meta {
+    white-space: normal;
+    word-break: break-word;
+    font-size: 12px;
+  }
+
+  .track-actions {
+    width: 100%;
+  }
+
+  .track-actions .btn {
+    width: 100%;
+    justify-content: center;
+    padding: 9px;
+  }
+
+  /* 音訊測量資訊列垂直展開 */
+  .audio-metrics-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .metric-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .metric-group.flex-1 {
+    flex: none;
+    width: 100%;
+  }
+
+  /* 即時工具列 */
+  .live-audio-toolbar {
+    padding: 10px;
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .live-tool-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .live-tool-item {
+    width: auto;
+  }
+
+  .live-tool-item .range-input-sm {
+    flex: 1;
+    max-width: 160px;
+  }
+
+  .monitor-controls-box {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  /* 錄音操作按鈕列：垂直滿寬，便於觸控 */
+  .action-bar {
+    flex-direction: column;
+    padding: 10px;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .action-bar .btn {
+    width: 100%;
+    justify-content: center;
+    padding: 11px;
+    font-size: 14px;
+  }
+
+  /* Takes 管理清單 */
+  .takes-panel-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .take-item {
+    display: flex;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding: 10px !important;
+  }
+
+  .take-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .take-actions {
+    display: flex;
+    width: 100%;
+    gap: 6px;
+  }
+
+  .take-actions .btn {
+    flex: 1;
+    justify-content: center;
+    padding: 6px;
+    font-size: 12px;
+  }
+
+  /* 歌詞面板操作按鈕與校準列自適應 */
+  .lyrics-action-bar {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    margin-bottom: 8px;
+  }
+
+  .lyrics-action-bar .btn {
+    flex: 1;
+    padding: 6px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    justify-content: center;
+  }
+
+  .lyrics-search-btn {
+    flex: 1.5 !important;
+  }
+
+  .lyrics-offset-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .lyrics-offset-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 6px;
+  }
+
+  .lyrics-stepper-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .lyrics-stepper-row .btn-stepper {
+    flex: 1;
+    min-width: 38px;
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+
+  .lyrics-stepper-row .btn-stepper-reset {
+    min-width: 28px;
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+
+  .lyrics-stepper-row .offset-input {
+    width: 60px;
+    min-width: 60px;
+    padding: 5px 4px;
+    font-size: 12px;
+  }
+
+  .lyrics-anchor-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 8px;
+    font-size: 13px;
+  }
+
+  /* 作品庫表格卡片化 (杜絕單字垂直擠壓崩潰) */
+  .data-table thead {
+    display: none;
+  }
+
+  .data-table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .data-table tr {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+
+  .data-table td {
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    text-align: right;
+  }
+
+  .data-table td::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 12.5px;
+    text-align: left;
+    padding-right: 12px;
+    flex-shrink: 0;
+  }
+
+  .data-table td.table-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    display: block;
+    text-align: left;
+  }
+
+  .data-table td.table-title::before {
+    display: none;
+  }
+
+  .data-table td.table-actions-cell {
+    border-bottom: none;
+    padding-top: 10px;
+    justify-content: flex-end;
+  }
+
+  .data-table .table-actions-group {
+    display: flex;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .data-table .table-actions-group .btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  /* 彈出視窗行動端縮減 padding 與滿寬按鈕 */
+  .modal-overlay {
+    padding: 8px !important;
+  }
+
+  .modal-card {
+    max-height: 96vh !important;
+    border-radius: var(--radius-md) !important;
+  }
+
+  .modal-header {
+    padding: 12px 14px !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .modal-body {
+    padding: 12px 10px !important;
+  }
+
+  .modal-footer {
+    padding: 12px 14px !important;
+    flex-direction: column !important;
+  }
+
+  .modal-footer .btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+
+  /* 行動端 LRCLIB 彈窗卡片與搜尋列樣式 */
+  .lrc-modal-card {
+    max-height: 94vh !important;
+    width: 100% !important;
+  }
+
+  .lrc-search-bar {
+    padding: 10px 12px !important;
+    gap: 8px !important;
+  }
+
+  .lrc-results-list {
+    padding: 10px 12px !important;
+    gap: 8px !important;
+  }
+
+  .lrc-result-card {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding: 10px 12px !important;
+  }
+
+  .lrc-apply-btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+
+  .lyrics-action-bar {
+    gap: 6px !important;
+  }
+
+  .lyrics-action-bar .btn {
+    flex: 1 1 45% !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+
+  /* 本地檔案面板：行動端隱藏拖曳區，僅呈現匯入卡片與按鈕 */
+  .desktop-dropzone {
+    display: none !important;
+  }
+
+  .mobile-file-card {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+
+  .mobile-file-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .mobile-file-icon {
+    font-size: 24px;
+    flex-shrink: 0;
+  }
+
+  .mobile-file-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .mobile-file-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .mobile-file-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+/* ==========================================================================
+   超小螢幕特別緊湊化 (@media max-width: 480px)
+   ========================================================================== */
+@media (max-width: 480px) {
+  html, body {
+    font-size: 13.5px;
+  }
+
+  .main-content {
+    padding: 6px max(6px, var(--sal)) max(20px, calc(10px + var(--sab))) max(6px, var(--sar));
+    gap: 8px;
+  }
+
+  .panel {
+    padding: 10px 8px;
+    border-radius: var(--radius-sm);
+  }
+
+  .top-nav {
+    padding: max(8px, var(--sat)) 10px 8px 10px;
+  }
+
+  .logo-text {
+    font-size: 15px;
+  }
+
+  .btn {
+    font-size: 12.5px;
+    padding: 6px 10px;
+  }
+
+  .btn-sm {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+
+  .timeline-zoom-controls .btn-sm {
+    padding: 3px 5px;
+    font-size: 10px;
+    min-width: 24px;
+  }
+
+  .search-submit-btn {
+    padding: 8px 12px !important;
+    font-size: 13px !important;
+  }
+
+  .mobile-file-card {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+    padding: 12px !important;
+  }
+
+  .mobile-file-btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+
+  .lrc-search-input {
+    font-size: 12.5px !important;
+  }
+
+  .lrc-search-btn {
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+  }
+
+  .lyrics-action-bar .btn {
+    flex: 1 1 100% !important;
+  }
+
+  /* 超小螢幕：底部懸浮播放器更緊湊，避免右側按鈕擠壓左側時間顯示 */
+  .bottom-system-bar-content {
+    padding: 6px 8px calc(6px + var(--sab)) 8px !important;
+    gap: 6px !important;
+  }
+
+  .bottom-bar-right {
+    gap: 4px !important;
+  }
+}
+

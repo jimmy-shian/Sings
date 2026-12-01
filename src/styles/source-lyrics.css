@@ -1,0 +1,440 @@
+/* ========== 本地伴奏匯入區 (手機卡片 vs 桌面拖曳區) ========== */
+.mobile-file-card {
+  display: none;
+}
+
+.desktop-dropzone {
+  display: flex;
+}
+
+/* ========== 拖曳上傳區 ========== */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.dropzone:hover {
+  border-color: var(--accent);
+  background: var(--surface-highlight);
+}
+
+.dropzone-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-top: 12px;
+}
+
+.dropzone-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+/* ========== YouTube 搜尋 ========== */
+.yt-search-options {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.karaoke-toggle-lbl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.karaoke-badge {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.yt-opt-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.yt-player-box {
+  background: #000;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.yt-results-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.yt-result-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.yt-result-item:hover {
+  background: var(--surface-subtle);
+}
+
+.yt-result-item.active {
+  background: var(--surface-highlight);
+}
+
+.yt-result-thumb {
+  width: 72px;
+  height: 42px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background-color: #000;
+  flex-shrink: 0;
+}
+
+.yt-result-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.yt-result-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yt-result-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* ========== 左側頁籤容器 (保持 YouTube 播放不中斷) ========== */
+.left-tab-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.left-tab-pane.hidden {
+  display: none !important;
+}
+
+.left-tab-pane.offscreen-keep {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  clip-path: inset(50%) !important;
+}
+
+/* ========== YouTube 播放器容器 (響應式 100% 滿版，徹底解決溢出) ========== */
+.yt-player-box {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #000;
+  margin: 12px 0;
+  position: relative;
+}
+
+#youtubePlayerContainer {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+#youtubePlayerContainer iframe,
+#youtubePlayerContainer > div {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  border: none;
+}
+
+.yt-empty-hint {
+  padding: 14px;
+  color: var(--text-muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+/* ========== 伴奏面板各項樣式類別 ========== */
+.dropzone-icon {
+  width: 36px;
+  height: 36px;
+}
+
+.dropzone-select-btn {
+  margin-top: 6px;
+}
+
+.source-tab-group {
+  margin: 0 0 12px;
+}
+
+.demo-banner {
+  padding: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.demo-info {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.demo-title {
+  font-weight: 600;
+  font-size: 15px;
+  word-break: break-word;
+}
+
+.demo-desc {
+  color: var(--text-muted);
+  font-size: 13.5px;
+  margin-top: 2px;
+}
+
+.demo-load-btn {
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  display: none !important;
+}
+
+/* ========== 本地音訊迷你播放列 ========== */
+.local-track-player-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background-color: var(--surface-subtle);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.local-track-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.local-track-title-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.local-track-label {
+  font-size: 13px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.local-track-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-player-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.local-player-play-btn {
+  min-width: 65px;
+}
+
+.local-track-slider {
+  flex: 1 1 140px;
+  accent-color: var(--accent);
+}
+
+.local-track-time {
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ========== 歌詞面板各項樣式類別 ========== */
+.lyrics-panel-root {
+  display: flex;
+  flex-direction: column;
+}
+
+.lyrics-action-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.lyrics-offset-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lyrics-offset-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.lyrics-anchor-btn {
+  white-space: nowrap;
+}
+
+.lyrics-empty-placeholder {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.lyrics-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-left: 3px solid transparent;
+}
+
+.lyrics-line.active {
+  background-color: rgba(59, 130, 246, 0.18);
+  border-left-color: #3b82f6;
+}
+
+.lyrics-time {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: #6b7280;
+  min-width: 45px;
+}
+
+.lyrics-line.active .lyrics-time {
+  color: #3b82f6;
+}
+
+.lyrics-text {
+  font-size: 15px;
+  font-weight: 400;
+  color: #9da3b5;
+  line-height: 1.4;
+}
+
+.lyrics-line.active .lyrics-text {
+  font-size: 17px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+/* ========== 歌詞右鍵選單 ========== */
+.context-menu.lyrics-context-menu {
+  position: fixed;
+  z-index: 2500;
+  background-color: #2b2d37;
+  border: 1px solid #4a4f61;
+  border-radius: 6px;
+  padding: 6px 0;
+  min-width: 180px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.context-menu-header {
+  padding: 6px 14px;
+  font-size: 12px;
+  color: #9da3b5;
+  border-bottom: 1px solid #3c4150;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lyrics-context-menu .menu-item {
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #ffffff;
+  transition: background-color 0.15s ease;
+}
+
+.lyrics-context-menu .menu-item:hover {
+  background-color: rgba(59, 130, 246, 0.2);
+}
+
+/* ========== 本地作品庫面板 ========== */
+.library-panel {
+  margin-top: 20px;
+}
+
+.library-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.library-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.library-icon {
+  font-size: 18px;
+}
+
+.table-th-actions {
+  text-align: right;
+}
+
+.table-cell-mono {
+  font-family: var(--font-mono);
+}
+
