@@ -22,57 +22,16 @@ import { useTimeline } from './hooks/useTimeline';
 import { useLyrics } from './hooks/useLyrics';
 import { useYouTube } from './hooks/useYouTube';
 import { useStorage } from './hooks/useStorage';
-import { useSpeechTranscription, type SpeechChunk } from './hooks/useSpeechTranscription';
+import { useSpeechTranscription } from './hooks/useSpeechTranscription';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useExportHandlers } from './hooks/useExportHandlers';
 import type { TimelineContextMenuInfo, LyricsContextMenuInfo, VocalTake } from './types';
-import { cleanTrackTitle } from './utils/format';
-import { renderLyricVideoBlob } from './utils/videoExport';
-import { saveBlobToDisk } from './utils/saveBlob';
+import { cleanTrackTitle, formatTime } from './utils/format';
+import { speechChunksToLrc } from './utils/lrcParser';
 import './styles/App.css';
 
 type SourceMode = 'local' | 'youtube';
 type LeftTab = 'source' | 'lyrics';
-
-function createLrcTimestamp(seconds: number) {
-  const safeSeconds = Math.max(0, seconds);
-  const minutes = Math.floor(safeSeconds / 60).toString().padStart(2, '0');
-  const remainder = (safeSeconds % 60).toFixed(2).padStart(5, '0');
-  return `[${minutes}:${remainder}]`;
-}
-
-function speechChunksToLrc(chunks: SpeechChunk[] | undefined, text: string, offset: number) {
-  if (!chunks?.length) return `${createLrcTimestamp(offset)}${text.trim()}`;
-
-  const lines: { time: number; text: string }[] = [];
-  let phrase = '';
-  let phraseStart = 0;
-  let phraseEnd = 0;
-
-  const flushPhrase = () => {
-    const cleanText = phrase.trim();
-    if (cleanText) lines.push({ time: phraseStart + offset, text: cleanText });
-    phrase = '';
-  };
-
-  for (const chunk of chunks) {
-    const chunkText = chunk.text?.trim();
-    if (!chunkText) continue;
-    const start = typeof chunk.timestamp?.[0] === 'number' ? chunk.timestamp[0] : phraseEnd;
-    const end = typeof chunk.timestamp?.[1] === 'number' ? chunk.timestamp[1] : start;
-    if (!phrase) phraseStart = start;
-    phrase += chunkText;
-    phraseEnd = end;
-    if (/[，。！？!?；;,.]$/.test(chunkText) || phrase.length >= 16 || phraseEnd - phraseStart >= 4.5) flushPhrase();
-  }
-  flushPhrase();
-
-  return lines.length
-    ? lines.map(line => `${createLrcTimestamp(line.time)}${line.text}`).join('\n')
-    : `${createLrcTimestamp(offset)}${text.trim()}`;
-}
-
-function safeFilename(name: string): string {
-  return (name || '').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 80);
-}
 
 function App() {
   const audio = useAudioEngine();
@@ -82,7 +41,7 @@ function App() {
   const storage = useStorage();
   const speech = useSpeechTranscription();
 
-  const [version, setVersion] = useState(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0');
+  const [version, setVersion] = useState(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.1');
   const [sourceMode, setSourceMode] = useState<SourceMode>('local');
   const [leftTab, setLeftTab] = useState<LeftTab>('source');
   const [localFileName, setLocalFileName] = useState('');
@@ -204,8 +163,6 @@ function App() {
 
   const [showSplashAd, setShowSplashAd] = useState(true);
   const [showPreRecAd, setShowPreRecAd] = useState(false);
-  const [videoExporting, setVideoExporting] = useState(false);
-  const [videoProgress, setVideoProgress] = useState(0);
 
   const startActualRecording = useCallback(async () => {
     setShowPreRecAd(false);
@@ -338,27 +295,31 @@ function App() {
     }
   }, [sourceMode, youtube, audio, timeline.timelineState.currentTime]);
 
-  const handleSaveToLibrary = useCallback(async (title: string) => {
-    await storage.saveRecording({
-      title,
-      sourceType: sourceMode,
-      youtubeId: youtube.currentVideoId || undefined,
-      duration: Math.max(audio.audioState.backingDuration, timeline.timelineState.duration),
-      // 完整可再編輯專案：保留所有 Take 的對位 (startTime) 與長度，載入後可繼續編修
-      takes: audio.vocalTakes.map(take => ({
-        id: take.id,
-        startTime: take.startTime,
-        duration: take.duration,
-        blob: take.blob,
-      })),
-      vocalBlob: audio.vocalTakes[audio.vocalTakes.length - 1]?.blob,
-      backingBlob: sourceMode === 'local' ? audio.currentBackingBlob || undefined : undefined,
-      lyrics: lyrics.lyricsState.rawLrcText,
-      takesCount: audio.vocalTakes.length,
-      latencyOffset: audio.audioState.latencyOffsetMs,
-    });
-    alert('作品已安全寫入本地 IndexedDB 作品庫（含完整多軌 Take，可再載入續修）！');
-  }, [storage, audio, youtube, timeline, lyrics, sourceMode]);
+  const {
+    videoExporting,
+    videoProgress,
+    handleSaveToLibrary,
+    handleExportWav,
+    handleExportMp3,
+    handleExportVideo,
+  } = useExportHandlers({
+    sourceMode,
+    localFileName,
+    youtubeCurrentVideoId: youtube.currentVideoId,
+    backingDuration: audio.audioState.backingDuration,
+    timelineDuration: timeline.timelineState.duration,
+    vocalTakes: audio.vocalTakes,
+    currentBackingBlob: audio.currentBackingBlob,
+    latencyOffsetMs: audio.audioState.latencyOffsetMs,
+    rawLrcText: lyrics.lyricsState.rawLrcText,
+    lyricsLines: lyrics.lyricsState.lyrics,
+    saveRecording: storage.saveRecording,
+    exportMixedWavBlob: audio.exportMixedWavBlob,
+    exportMixedMp3Blob: audio.exportMixedMp3Blob,
+    renderMixedAudioBuffer: audio.renderMixedAudioBuffer,
+    stopMixedPreview: audio.stopMixedPreview,
+    pauseYouTube: youtube.pause,
+  });
 
   const handleReviewPreviewToggle = useCallback(() => {
     const isPlaying = audio.toggleMixedPreview(sourceMode === 'local');
@@ -394,65 +355,6 @@ function App() {
       youtube.setVolume(nextMuted ? 0 : Math.min(100, Math.round(audio.audioState.backingVolume * 100)));
     }
   }, [audio, sourceMode, youtube]);
-
-  const handleExportWav = useCallback(async () => {
-    try {
-      const wavBlob = await audio.exportMixedWavBlob(sourceMode === 'local');
-      const defaultFilename = `SingStudio_${safeFilename(cleanTrackTitle(localFileName) || 'Master')}_${Date.now()}.wav`;
-      const result = await saveBlobToDisk(wavBlob, defaultFilename, [
-        { name: 'WAV 音訊 (*.wav)', extensions: ['wav'] },
-      ]);
-      if (result === 'saved') alert(`混音母帶已成功匯出至：\n${defaultFilename}`);
-      else if (result === 'downloaded') alert('混音母帶已成功生成並開始下載！');
-    } catch (err: any) {
-      alert(`匯出失敗: ${err.message}`);
-    }
-  }, [audio, localFileName, sourceMode]);
-
-  const handleExportMp3 = useCallback(async () => {
-    try {
-      const mp3Blob = await audio.exportMixedMp3Blob(sourceMode === 'local', 192);
-      const defaultFilename = `SingStudio_${safeFilename(cleanTrackTitle(localFileName) || 'Master')}_${Date.now()}.mp3`;
-      const result = await saveBlobToDisk(mp3Blob, defaultFilename, [
-        { name: 'MP3 音訊 (*.mp3)', extensions: ['mp3'] },
-      ]);
-      if (result === 'saved') alert(`MP3 已成功匯出至：\n${defaultFilename}`);
-      else if (result === 'downloaded') alert('MP3 已成功生成並開始下載！');
-    } catch (err: any) {
-      alert(`MP3 匯出失敗: ${err.message}`);
-    }
-  }, [audio, localFileName, sourceMode]);
-
-  // MP4 歌詞影片：離線混音 → Canvas + MediaRecorder 即時渲染（畫面含歌詞字幕與頻譜）
-  const handleExportVideo = useCallback(async () => {
-    if (videoExporting) return;
-    setVideoExporting(true);
-    setVideoProgress(0);
-    try {
-      // 匯出期間停掉所有試聽音源，避免混入
-      audio.stopMixedPreview();
-      youtube.pause();
-
-      const mixedBuffer = await audio.renderMixedAudioBuffer(sourceMode === 'local');
-      const { blob, extension } = await renderLyricVideoBlob({
-        audioBuffer: mixedBuffer,
-        title: cleanTrackTitle(localFileName) || 'SingStudio 演唱作品',
-        lyrics: lyrics.lyricsState.lyrics,
-        onProgress: setVideoProgress,
-      });
-      const defaultFilename = `SingStudio_${safeFilename(cleanTrackTitle(localFileName) || 'Master')}_${Date.now()}.${extension}`;
-      const result = await saveBlobToDisk(blob, defaultFilename, [
-        { name: extension === 'mp4' ? 'MP4 影片 (*.mp4)' : 'WebM 影片 (*.webm)', extensions: [extension] },
-      ]);
-      if (result === 'saved') alert(`歌詞影片已成功匯出至：\n${defaultFilename}`);
-      else if (result === 'downloaded') alert('歌詞影片已成功生成並開始下載！');
-    } catch (err: any) {
-      alert(`影片匯出失敗: ${err.message}`);
-    } finally {
-      setVideoExporting(false);
-      setVideoProgress(0);
-    }
-  }, [audio, youtube, lyrics, localFileName, sourceMode, videoExporting]);
 
   const handleLoadFromLibrary = useCallback(async (id: number) => {
     const full = await storage.getById(id);
@@ -534,28 +436,15 @@ function App() {
     }
   }, [audio.vocalTakes, timeline, speech, lyrics]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
-
-      if (e.code === 'Space' && !e.repeat) {
-        e.preventDefault();
-        if (showReviewModal) {
-          handleReviewPreviewToggle();
-        } else if (audio.audioState.isRecording) {
-          handlePauseRecording();
-        } else if (audio.audioState.isPaused) {
-          handleResumeRecording();
-        } else {
-          handleToggleBackingPlay();
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showReviewModal, audio, handleReviewPreviewToggle, handleToggleBackingPlay, handlePauseRecording, handleResumeRecording]);
+  useKeyboardShortcuts({
+    showReviewModal,
+    isRecording: audio.audioState.isRecording,
+    isPaused: audio.audioState.isPaused,
+    onReviewPreviewToggle: handleReviewPreviewToggle,
+    onPauseRecording: handlePauseRecording,
+    onResumeRecording: handleResumeRecording,
+    onToggleBackingPlay: handleToggleBackingPlay,
+  });
 
   return (
     <div className={`app${isSingingMode ? ' is-singing-mode' : ''}${leftTab === 'lyrics' ? ' is-lyrics-tab' : ''}${sourceMode === 'youtube' ? ' is-youtube-source' : ''}${isLibraryOpen ? ' is-library-open' : ''}`}>
@@ -904,10 +793,8 @@ function App() {
                 <div className="metric-group">
                   <span className="metric-tag-lbl">時鐘位置:</span>
                   <span className="metric-time-num">
-                    {Math.floor(timeline.timelineState.currentTime / 60).toString().padStart(2, '0')}:
-                    {Math.floor(timeline.timelineState.currentTime % 60).toString().padStart(2, '0')} /{' '}
-                    {Math.floor(timeline.timelineState.duration / 60).toString().padStart(2, '0')}:
-                    {Math.floor(timeline.timelineState.duration % 60).toString().padStart(2, '0')}
+                    {formatTime(timeline.timelineState.currentTime)} /{' '}
+                    {formatTime(timeline.timelineState.duration)}
                   </span>
                 </div>
 

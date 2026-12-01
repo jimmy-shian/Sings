@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import type { TimelineContextMenuInfo, VocalTake } from '../types';
+import { formatTime } from '../utils/format';
 
 interface TimelineContextMenuProps {
   info: TimelineContextMenuInfo | null;
@@ -41,12 +42,6 @@ export const TimelineContextMenu: React.FC<TimelineContextMenuProps> = ({
   }, [onClose]);
 
   if (!info) return null;
-
-  const formatTime = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
 
   return (
     <div

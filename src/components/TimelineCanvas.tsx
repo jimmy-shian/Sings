@@ -1,5 +1,14 @@
 import React, { useRef, useEffect, useCallback } from 'react';
 import type { VocalTake, TimelineContextMenuInfo } from '../types';
+import { formatTimelineTick } from '../utils/format';
+import {
+  checkSnap as computeSnap,
+  findHitTake,
+  getTickInterval,
+  getVisibleDuration as computeVisibleDuration,
+  timeToX as computeTimeToX,
+  xToTime as computeXToTime,
+} from '../utils/timelineMath';
 
 interface TimelineCanvasProps {
   duration: number;
@@ -43,68 +52,21 @@ export const TimelineCanvas: React.FC<TimelineCanvasProps> = ({
   const panStartRef = useRef({ x: 0, viewStartTime: 0 });
   const snapInfoRef = useRef<{ isSnapped: boolean; snapTime: number }>({ isSnapped: false, snapTime: 0 });
 
-  const SNAP_THRESHOLD = 0.05;
-
   const getVisibleDuration = useCallback(() => {
-    return Math.max(1, duration / zoomLevel);
+    return computeVisibleDuration(duration, zoomLevel);
   }, [duration, zoomLevel]);
 
   const timeToX = useCallback((time: number, width: number) => {
-    const visibleDur = getVisibleDuration();
-    return ((time - viewStartTime) / visibleDur) * width;
+    return computeTimeToX(time, viewStartTime, getVisibleDuration(), width);
   }, [getVisibleDuration, viewStartTime]);
 
   const xToTime = useCallback((x: number, width: number) => {
-    const visibleDur = getVisibleDuration();
-    return viewStartTime + (x / width) * visibleDur;
+    return computeXToTime(x, viewStartTime, getVisibleDuration(), width);
   }, [getVisibleDuration, viewStartTime]);
 
-  const checkSnap = useCallback((time: number): { snappedTime: number; isSnapped: boolean } => {
-    let closest = time;
-    let minDist = SNAP_THRESHOLD;
-    let isSnapped = false;
-
-    if (Math.abs(time - 0) < minDist) {
-      minDist = Math.abs(time - 0);
-      closest = 0;
-      isSnapped = true;
-    }
-
-    for (const take of vocalTakes) {
-      const distStart = Math.abs(time - take.startTime);
-      const distEnd = Math.abs(time - (take.startTime + take.duration));
-      if (distStart < minDist) {
-        minDist = distStart;
-        closest = take.startTime;
-        isSnapped = true;
-      }
-      if (distEnd < minDist) {
-        minDist = distEnd;
-        closest = take.startTime + take.duration;
-        isSnapped = true;
-      }
-    }
-
-    return { snappedTime: closest, isSnapped };
+  const checkSnap = useCallback((time: number) => {
+    return computeSnap(time, vocalTakes);
   }, [vocalTakes]);
-
-  const getTickInterval = (visibleDur: number, canvasWidth: number): number => {
-    const minPixelPerTick = 80;
-    const maxTicks = Math.max(2, Math.floor(canvasWidth / minPixelPerTick));
-    const idealStep = visibleDur / maxTicks;
-    const stepChoices = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
-    return stepChoices.find((s) => s >= idealStep) || 60;
-  };
-
-  const formatTime = (sec: number, step: number): string => {
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    if (step < 1) {
-      const ms = Math.floor((sec % 1) * 10);
-      return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${ms}`;
-    }
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
 
   const render = useCallback(() => {
     const canvas = canvasRef.current;
@@ -138,7 +100,7 @@ export const TimelineCanvas: React.FC<TimelineCanvasProps> = ({
         ctx.moveTo(x, 0);
         ctx.lineTo(x, height);
         ctx.stroke();
-        ctx.fillText(formatTime(t, tickInterval), Math.max(4, Math.min(width - 38, x + 4)), 13);
+        ctx.fillText(formatTimelineTick(t, tickInterval), Math.max(4, Math.min(width - 38, x + 4)), 13);
       }
     }
 
@@ -298,7 +260,7 @@ export const TimelineCanvas: React.FC<TimelineCanvasProps> = ({
       onSeek(snappedTime);
 
       if (onSelectTake) {
-        const hit = vocalTakes.find(t => clickTime >= t.startTime && clickTime <= t.startTime + t.duration);
+        const hit = findHitTake(clickTime, vocalTakes);
         if (hit) onSelectTake(hit.id);
       }
     }
@@ -359,7 +321,7 @@ export const TimelineCanvas: React.FC<TimelineCanvasProps> = ({
 
     const rect = canvas.getBoundingClientRect();
     const clickTime = xToTime(e.clientX - rect.left, rect.width);
-    const hitTake = vocalTakes.find(t => clickTime >= t.startTime && clickTime <= t.startTime + t.duration) || null;
+    const hitTake = findHitTake(clickTime, vocalTakes);
 
     onContextMenu(e, {
       x: e.clientX,
@@ -382,7 +344,7 @@ export const TimelineCanvas: React.FC<TimelineCanvasProps> = ({
     onSeek(snappedTime);
 
     if (onSelectTake) {
-      const hit = vocalTakes.find((t) => clickTime >= t.startTime && clickTime <= t.startTime + t.duration);
+      const hit = findHitTake(clickTime, vocalTakes);
       if (hit) onSelectTake(hit.id);
     }
   };

@@ -4,6 +4,7 @@
  */
 
 import type { LyricsLine } from '../types';
+import type { SpeechChunk } from '../hooks/useSpeechTranscription';
 
 /**
  * 解析 LRC 歌詞文字為結構化 LyricsLine 陣列
@@ -117,4 +118,52 @@ export function exportLrc(lyrics: LyricsLine[], metadata: Record<string, string>
   });
 
   return [...metaHeader, ...lines].join('\n');
+}
+
+/**
+ * 建立單一 LRC 時間戳字串，例如 65.42 -> "[01:05.42]"
+ */
+export function createLrcTimestamp(seconds: number): string {
+  const safeSeconds = Math.max(0, seconds);
+  const minutes = Math.floor(safeSeconds / 60).toString().padStart(2, '0');
+  const remainder = (safeSeconds % 60).toFixed(2).padStart(5, '0');
+  return `[${minutes}:${remainder}]`;
+}
+
+/**
+ * 將語音辨識結果（SpeechChunk[]）依標點、字數與時長斷句並轉換為 LRC 字串
+ */
+export function speechChunksToLrc(
+  chunks: SpeechChunk[] | undefined,
+  text: string,
+  offset: number,
+): string {
+  if (!chunks?.length) return `${createLrcTimestamp(offset)}${text.trim()}`;
+
+  const lines: { time: number; text: string }[] = [];
+  let phrase = '';
+  let phraseStart = 0;
+  let phraseEnd = 0;
+
+  const flushPhrase = () => {
+    const cleanText = phrase.trim();
+    if (cleanText) lines.push({ time: phraseStart + offset, text: cleanText });
+    phrase = '';
+  };
+
+  for (const chunk of chunks) {
+    const chunkText = chunk.text?.trim();
+    if (!chunkText) continue;
+    const start = typeof chunk.timestamp?.[0] === 'number' ? chunk.timestamp[0] : phraseEnd;
+    const end = typeof chunk.timestamp?.[1] === 'number' ? chunk.timestamp[1] : start;
+    if (!phrase) phraseStart = start;
+    phrase += chunkText;
+    phraseEnd = end;
+    if (/[，。！？!?；;,.]$/.test(chunkText) || phrase.length >= 16 || phraseEnd - phraseStart >= 4.5) flushPhrase();
+  }
+  flushPhrase();
+
+  return lines.length
+    ? lines.map(line => `${createLrcTimestamp(line.time)}${line.text}`).join('\n')
+    : `${createLrcTimestamp(offset)}${text.trim()}`;
 }

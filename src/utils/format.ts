@@ -3,15 +3,45 @@
  * 時間格式化、時長顯示與歌曲/音訊標題淨化模組
  */
 
+export interface FormatTimeOptions {
+  /** 小數位精度：0 = mm:ss（預設）、1 = mm:ss.d、2 = mm:ss.cc */
+  precision?: 0 | 1 | 2;
+  /** 分鐘是否補零至 2 位（預設 true） */
+  padMinutes?: boolean;
+}
+
 /**
- * 將秒數格式化為 mm:ss 格式
- * 例如: 65 -> "01:05", 215.4 -> "03:35"
+ * 將秒數格式化為時間字串，支援秒、十分之一秒 (0.1s) 與百分之一秒 (0.01s) 精度
+ * 例如:
+ * - formatTime(65) -> "01:05"
+ * - formatTime(65.4, { precision: 1, padMinutes: false }) -> "1:05.4"
+ * - formatTime(65.42, { precision: 2 }) -> "01:05.42"
  */
-export function formatTime(seconds: number): string {
-  if (isNaN(seconds) || seconds < 0) return '00:00';
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+export function formatTime(seconds: number, options?: FormatTimeOptions): string {
+  const precision = options?.precision ?? 0;
+  const padMinutes = options?.padMinutes ?? true;
+  const safe = Number.isFinite(seconds) && seconds >= 0 ? seconds : 0;
+  const mins = Math.floor(safe / 60);
+  const secs = Math.floor(safe % 60);
+  const minStr = padMinutes ? mins.toString().padStart(2, '0') : String(mins);
+  const secStr = secs.toString().padStart(2, '0');
+
+  if (precision === 1) {
+    const tenths = Math.floor((safe % 1) * 10);
+    return `${minStr}:${secStr}.${tenths}`;
+  }
+  if (precision === 2) {
+    const centis = Math.floor((safe % 1) * 100);
+    return `${minStr}:${secStr}.${centis.toString().padStart(2, '0')}`;
+  }
+  return `${minStr}:${secStr}`;
+}
+
+/**
+ * 時間軸刻度格式化：刻度間距小於 1 秒時顯示 0.1 秒精度，否則顯示 mm:ss
+ */
+export function formatTimelineTick(seconds: number, step: number): string {
+  return formatTime(seconds, { precision: step < 1 ? 1 : 0, padMinutes: true });
 }
 
 /**
@@ -55,4 +85,11 @@ export function cleanTrackTitle(rawTitle: string): string {
   cleaned = cleaned.replace(/\s{2,}/g, ' ').trim();
 
   return cleaned || rawTitle.trim();
+}
+
+/**
+ * 將字串清理為跨平台安全的檔名（移除非法字元並限制長度）
+ */
+export function safeFilename(name: string): string {
+  return (name || '').replace(/[\\/:*?"<>|\r\n]+/g, '_').slice(0, 80);
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import type { VocalTake } from '../types';
+import { formatTime } from '../utils/format';
 
 interface TakesManagerProps {
   takes: VocalTake[];
@@ -20,13 +21,6 @@ export const TakesManager: React.FC<TakesManagerProps> = ({
 }) => {
   if (takes.length === 0) return null;
 
-  const formatTime = (seconds: number): string => {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    const ms = Math.floor((seconds % 1) * 10);
-    return `${mins}:${secs.toString().padStart(2, '0')}.${ms}`;
-  };
-
   return (
     <div className="vocal-takes-panel" style={{ marginTop: '14px' }}>
       <div className="takes-panel-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -46,7 +40,7 @@ export const TakesManager: React.FC<TakesManagerProps> = ({
             <div className="take-info">
               <span className="take-id">Take {idx + 1}</span>
               <span className="take-duration">
-                {formatTime(take.startTime)} ~ {formatTime(take.startTime + take.duration)}
+                {formatTime(take.startTime, { precision: 1, padMinutes: false })} ~ {formatTime(take.startTime + take.duration, { precision: 1, padMinutes: false })}
               </span>
               <span className="take-length">
                 ({take.duration.toFixed(1)}s)
