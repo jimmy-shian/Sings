@@ -5,6 +5,7 @@ import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.ads.MobileAds;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -17,5 +18,6 @@ public class MainActivity extends BridgeActivity {
         );
         registerPlugin(StartupAdPlugin.class);
         super.onCreate(savedInstanceState);
+        new Thread(() -> MobileAds.initialize(getApplicationContext(), status -> {})).start();
     }
 }

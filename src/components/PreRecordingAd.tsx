@@ -1,3 +1,4 @@
+import adResetConfig from '../../ad-reset-config.json';
 import React from 'react';
 import { AdSenseSlot } from './AdSenseSlot';
 import { DEFAULT_AD_DURATION_SEC, useAdCountdown } from '../hooks/useAdCountdown';
@@ -16,10 +17,11 @@ const AD_DURATION = DEFAULT_AD_DURATION_SEC;
  * 內容是錄音前的裝置檢查提示 + 混音台面板廣告槽。
  */
 export const PreRecordingAd: React.FC<PreRecordingAdProps> = ({ visible, onFinish }) => {
-  const { countdown, shouldRender, adSlotRef, handleBackdoorClick } = useAdCountdown({
+  const { countdown, shouldRender, adSlotRef, slotHeight, handleBackdoorClick } = useAdCountdown({
     visible,
     durationSec: AD_DURATION,
     adUnitKey: 'prerecording',
+    resetConfig: adResetConfig,
     onFinish,
   });
 
@@ -50,7 +52,11 @@ export const PreRecordingAd: React.FC<PreRecordingAdProps> = ({ visible, onFinis
           <div
             className="sing-ad-slot"
             ref={adSlotRef}
-            style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+            style={{
+              border: '1px solid var(--border)',
+              borderRadius: 'var(--radius-sm)',
+              ...(slotHeight ? { minHeight: `${slotHeight}px` } : {}),
+            }}
           >
             <AdSenseSlot slotKey="prerecording" />
           </div>

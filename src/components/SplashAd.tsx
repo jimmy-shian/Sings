@@ -18,7 +18,7 @@ const AD_DURATION = DEFAULT_AD_DURATION_SEC;
  * 全部樣式取自 App.css 的 CSS 變數，看起來就是錄音室裡的一塊面板。
  */
 export const SplashAd: React.FC<SplashAdProps> = ({ onFinish, appName = 'SingStudio DAW' }) => {
-  const { countdown, shouldRender, adSlotRef, handleBackdoorClick } = useAdCountdown({
+  const { countdown, shouldRender, adSlotRef, slotHeight, handleBackdoorClick } = useAdCountdown({
     visible: true,
     durationSec: AD_DURATION,
     adUnitKey: 'splash',
@@ -56,7 +56,11 @@ export const SplashAd: React.FC<SplashAdProps> = ({ onFinish, appName = 'SingStu
         </div>
 
         {/* 廣告槽 */}
-        <div className="sing-ad-slot" ref={adSlotRef}>
+        <div
+          className="sing-ad-slot"
+          ref={adSlotRef}
+          style={slotHeight ? { minHeight: `${slotHeight}px` } : undefined}
+        >
           <AdSenseSlot slotKey="splash" />
         </div>
 

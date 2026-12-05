@@ -25,6 +25,7 @@
   font-family: var(--font-sans);
   user-select: none;
   -webkit-user-select: none;
+  overflow-y: auto;
   animation: singAdFadeIn 0.18s ease-out;
 }
 
@@ -289,6 +290,7 @@
   background-color: rgba(0, 0, 0, 0.8);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+  overflow-y: auto;
   animation: singAdFadeIn 0.15s ease-out;
 }
 

@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -45,9 +46,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 @CapacitorPlugin(name = "StartupAd")
 public class StartupAdPlugin extends Plugin {
 
+    private static final String TAG = "StartupAd";
     private static final long LOAD_TIMEOUT_MS = 8000L;
 
     private FrameLayout overlayRoot;
+    private View nativeAdView;
     private NativeAd currentAd;
 
     /**
@@ -80,23 +83,41 @@ public class StartupAdPlugin extends Plugin {
         handler.postDelayed(timeout, LOAD_TIMEOUT_MS);
 
         activity.runOnUiThread(() -> MobileAds.initialize(activity, status -> {
-            if (settled.get() || generation != loadGeneration.get() || activity.isFinishing()) return;
+            if (generation != loadGeneration.get() || activity.isFinishing()) {
+                if (settled.compareAndSet(false, true)) {
+                    handler.removeCallbacks(timeout);
+                    resolveLoaded(call, false);
+                }
+                return;
+            }
+            if (settled.get()) return;
 
             AdLoader loader = new AdLoader.Builder(activity, adUnitId)
                 .forNativeAd(ad -> {
                     if (!settled.compareAndSet(false, true)) { ad.destroy(); return; }
                     handler.removeCallbacks(timeout);
-                    if (generation != loadGeneration.get()) { ad.destroy(); resolveLoaded(call, false); return; }
-                    if (activity.isFinishing()) { ad.destroy(); resolveLoaded(call, false); return; }
+                    if (generation != loadGeneration.get() || activity.isFinishing()) {
+                        ad.destroy();
+                        resolveLoaded(call, false);
+                        return;
+                    }
                     float widthDp = (float) Math.max(200f, w);
                     NativeAdView adView = buildNativeAdView(activity, ad, widthDp);
-                    boolean placed = attachOverlay(activity, ad, adView, (float) x, (float) y);
-                    resolveLoaded(call, placed);
+                    float density = activity.getResources().getDisplayMetrics().density;
+                    adView.measure(
+                        View.MeasureSpec.makeMeasureSpec(Math.round(widthDp * density), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    int heightDp = Math.round(adView.getMeasuredHeight() / density);
+                    Log.i(TAG, "NativeAd loaded: unit=" + adUnitId + " widthDp=" + widthDp + " heightDp=" + heightDp);
+                    boolean placed = attachOverlay(activity, ad, adView, (float) x, (float) y, widthDp);
+                    resolveLoaded(call, placed, placed ? heightDp : 0);
                 })
                 .withAdListener(new AdListener() {
                     @Override
                     public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                        Log.w(TAG, "NativeAd failed: unit=" + adUnitId + " code=" + error.getCode() + " msg=" + error.getMessage());
                         if (settled.compareAndSet(false, true)) {
+                            handler.removeCallbacks(timeout);
                             resolveLoaded(call, false);
                         }
                     }
@@ -104,6 +125,37 @@ public class StartupAdPlugin extends Plugin {
                 .build();
             loader.loadAd(new AdRequest.Builder().build());
         }));
+    }
+
+    @PluginMethod
+    public void moveNativeAt(PluginCall call) {
+        double x = call.getDouble("x", 0d);
+        double y = call.getDouble("y", 0d);
+        boolean visible = call.getBoolean("visible", true);
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing()) {
+            call.resolve();
+            return;
+        }
+        float density = activity.getResources().getDisplayMetrics().density;
+        final int leftMargin = Math.round((float) x * density);
+        final int topMargin = Math.round((float) y * density);
+        activity.runOnUiThread(() -> {
+            View adView = nativeAdView;
+            FrameLayout root = overlayRoot;
+            if (root == null || adView == null) {
+                call.resolve();
+                return;
+            }
+            ViewGroup.LayoutParams lp = adView.getLayoutParams();
+            if (lp instanceof FrameLayout.LayoutParams) {
+                ((FrameLayout.LayoutParams) lp).leftMargin = leftMargin;
+                ((FrameLayout.LayoutParams) lp).topMargin = topMargin;
+                adView.setLayoutParams(lp);
+            }
+            root.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+            call.resolve();
+        });
     }
 
     @PluginMethod
@@ -125,7 +177,7 @@ public class StartupAdPlugin extends Plugin {
 
     // ------------------------------------------------------------------ //
 
-    private boolean attachOverlay(Activity activity, NativeAd ad, NativeAdView adView, float xDp, float yDp) {
+    private boolean attachOverlay(Activity activity, NativeAd ad, NativeAdView adView, float xDp, float yDp, float widthDp) {
         hideOverlayInternal();
         ViewGroup content = activity.findViewById(android.R.id.content);
         if (content == null || adView.getParent() != null) {
@@ -133,12 +185,8 @@ public class StartupAdPlugin extends Plugin {
             return false;
         }
         float density = activity.getResources().getDisplayMetrics().density;
-        // NativeAdView 尚未加入父容器時 LayoutParams 為 null，須安全建立。
-        ViewGroup.LayoutParams raw = adView.getLayoutParams();
-        FrameLayout.LayoutParams lp = (raw instanceof FrameLayout.LayoutParams)
-            ? (FrameLayout.LayoutParams) raw
-            : new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            Math.round(widthDp * density), ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = Math.round(xDp * density);
         lp.topMargin = Math.round(yDp * density);
         adView.setLayoutParams(lp);
@@ -150,8 +198,21 @@ public class StartupAdPlugin extends Plugin {
         content.addView(root);
 
         overlayRoot = root;
+        nativeAdView = adView;
         currentAd = ad;
         return true;
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        loadGeneration.incrementAndGet();
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(this::hideOverlayInternal);
+        } else {
+            hideOverlayInternal();
+        }
+        super.handleOnDestroy();
     }
 
     private void hideOverlayInternal() {
@@ -160,6 +221,7 @@ public class StartupAdPlugin extends Plugin {
             currentAd = null;
             try { ad.destroy(); } catch (Exception ignored) {}
         }
+        nativeAdView = null;
         if (overlayRoot != null) {
             ViewGroup parent = (ViewGroup) overlayRoot.getParent();
             if (parent != null) parent.removeView(overlayRoot);
@@ -205,18 +267,19 @@ public class StartupAdPlugin extends Plugin {
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         row.addView(badge);
 
+        TextView advertiserView = null;
         if (!TextUtils.isEmpty(ad.getAdvertiser())) {
-            TextView advertiser = new TextView(activity);
-            advertiser.setText(ad.getAdvertiser());
-            advertiser.setTextColor(Color.parseColor("#9CA3AF"));
-            advertiser.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            advertiser.setMaxLines(1);
-            advertiser.setEllipsize(TextUtils.TruncateAt.END);
+            advertiserView = new TextView(activity);
+            advertiserView.setText(ad.getAdvertiser());
+            advertiserView.setTextColor(Color.parseColor("#9CA3AF"));
+            advertiserView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+            advertiserView.setMaxLines(1);
+            advertiserView.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams advLp = new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             advLp.leftMargin = dp(density, 8);
-            advertiser.setLayoutParams(advLp);
-            row.addView(advertiser);
+            advertiserView.setLayoutParams(advLp);
+            row.addView(advertiserView);
         }
         card.addView(row);
 
@@ -224,11 +287,12 @@ public class StartupAdPlugin extends Plugin {
         MediaView mediaView = null;
         TextView headlineView = null;
         TextView bodyView = null;
+        TextView starsView = null;
         MediaContent mediaContent = ad.getMediaContent();
         if (mediaContent != null) {
             float inner = widthDp - 24f;
             float ratio = mediaContent.getAspectRatio() > 0f ? mediaContent.getAspectRatio() : 1.2f;
-            int mediaHeight = (int) Math.max(dp(density, 120), Math.min(dp(density, 220), inner / ratio));
+            int mediaHeight = Math.max(dp(density, 120), Math.min(dp(density, 220), Math.round((inner / ratio) * density)));
             mediaView = new MediaView(activity);
             LinearLayout.LayoutParams mediaLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, mediaHeight);
@@ -268,15 +332,15 @@ public class StartupAdPlugin extends Plugin {
         }
 
         if (ad.getStarRating() != null && ad.getStarRating() > 0) {
-            TextView stars = new TextView(activity);
-            stars.setText("★ " + ad.getStarRating());
-            stars.setTextColor(Color.parseColor("#FBBF24"));
-            stars.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            starsView = new TextView(activity);
+            starsView.setText("★ " + ad.getStarRating());
+            starsView.setTextColor(Color.parseColor("#FBBF24"));
+            starsView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             sLp.topMargin = dp(density, 6);
-            stars.setLayoutParams(sLp);
-            card.addView(stars);
+            starsView.setLayoutParams(sLp);
+            card.addView(starsView);
         }
 
         Button cta = new Button(activity);
@@ -297,14 +361,16 @@ public class StartupAdPlugin extends Plugin {
         card.addView(cta);
 
         NativeAdView adView = new NativeAdView(activity);
-        card.setLayoutParams(new LinearLayout.LayoutParams(
-            Math.round(widthDp * density), ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.setLayoutParams(new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         adView.addView(card);
 
         // 註冊資產 views（曝光/點擊歸因必需），順序：先註冊後 setNativeAd
         if (mediaView != null) adView.setMediaView(mediaView);
         if (headlineView != null) adView.setHeadlineView(headlineView);
         if (bodyView != null) adView.setBodyView(bodyView);
+        if (advertiserView != null) adView.setAdvertiserView(advertiserView);
+        if (starsView != null) adView.setStarRatingView(starsView);
         adView.setCallToActionView(cta);
         adView.setNativeAd(ad);
         return adView;
@@ -315,8 +381,13 @@ public class StartupAdPlugin extends Plugin {
     }
 
     private void resolveLoaded(PluginCall call, boolean loaded) {
+        resolveLoaded(call, loaded, 0);
+    }
+
+    private void resolveLoaded(PluginCall call, boolean loaded, int heightDp) {
         JSObject result = new JSObject();
         result.put("loaded", loaded);
+        result.put("height", heightDp);
         call.resolve(result);
     }
 

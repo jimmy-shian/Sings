@@ -12,6 +12,7 @@
 -keep class com.singstudio.app.StartupAdPlugin { *; }
 
 # Capacitor core, annotations, official plugins (@capacitor/filesystem, @capacitor/share), and Cordova compatibility
+-keep class com.getcapacitor.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
 -keep class * extends com.getcapacitor.Plugin { *; }
 -keep class com.getcapacitor.annotation.** { *; }
@@ -24,6 +25,7 @@
 # Google Mobile Ads (AdMob)
 -keep class com.google.android.gms.ads.** { *; }
 -keep class com.google.ads.** { *; }
+-keep public class * extends android.content.ContentProvider { <init>(); }
 
 # AndroidX Room / WorkManager / Startup (R8 fullMode reflection keep rules for AdMob & WorkManager)
 -keep class * extends androidx.room.RoomDatabase { <init>(); *; }

@@ -1,21 +1,28 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import adConfig from '../../admob-config.json';
 
+interface NativeAdPlacementResult {
+  loaded: boolean;
+  height?: number;
+}
+
 interface StartupAdPlugin {
   /**
    * 在指定的畫面位置 (css px = dp) 上放置 AdMob 原生進階廣告卡片。
    * 由 plugin 以原生 NativeAdView 渲染，確保曝光與點擊歸因正確。
    */
-  showNativeAt(options: { adUnitId: string; x: number; y: number; width: number }): Promise<{ loaded: boolean }>;
+  showNativeAt(options: { adUnitId: string; x: number; y: number; width: number }): Promise<NativeAdPlacementResult>;
+  moveNativeAt(options: { x: number; y: number; visible: boolean }): Promise<void>;
   hideNative(): Promise<void>;
 }
 
 const StartupAd = registerPlugin<StartupAdPlugin>('StartupAd');
 
-type AdUnitKey = keyof typeof adConfig.units & string;
+export type AdUnitKey = keyof typeof adConfig.units & string;
 
 /** 原生廣告層同一時間只有一個 view，記錄目前佔用它的廣告槽元素。 */
 let activeSlot: HTMLElement | null = null;
+let requestSeq = 0;
 
 /** 原生廣告層被釋放時廣播的事件，讓其餘可見廣告槽重新接手。 */
 const NATIVE_AD_HIDDEN = 'startup-ad-hidden';
@@ -36,32 +43,57 @@ export function onNativeAdHidden(listener: () => void): () => void {
  * 讓「你設計的廣告畫面」與「Google 的廣告」合為同一層。
  * adUnitKey 對應 admob-config.json 的 units.*（開場用 splash，其餘位置傳自己的 key）。
  */
-export function showNativeAdInSlot(slot: HTMLElement | null, adUnitKey: AdUnitKey = 'splash'): void {
+export function showNativeAdInSlot(
+  slot: HTMLElement | null,
+  adUnitKey: AdUnitKey = 'splash'
+): Promise<NativeAdPlacementResult | null> {
   const adUnitId = adConfig.units[adUnitKey];
-  if (!Capacitor.isNativePlatform() || !slot || !adUnitId?.startsWith('ca-app-pub-')) return;
+  if (!Capacitor.isNativePlatform() || !slot || !adUnitId?.startsWith('ca-app-pub-')) {
+    return Promise.resolve(null);
+  }
 
   // 原生層只有一個：其他仍連在畫面上的 slot 不搶走，等對方 hide 派發事件時再接手。
-  if (activeSlot && activeSlot !== slot && activeSlot.isConnected) return;
+  if (activeSlot && activeSlot !== slot && activeSlot.isConnected && adUnitKey !== 'splash') {
+    return Promise.resolve(null);
+  }
 
   const rect = slot.getBoundingClientRect();
-  if (rect.width < 80 || rect.bottom < 0) return;
+  if (rect.width < 80 || rect.bottom < 0) return Promise.resolve(null);
 
   activeSlot = slot;
-  void StartupAd.showNativeAt({
+  const seq = ++requestSeq;
+  return StartupAd.showNativeAt({
     adUnitId,
     x: rect.left,
     y: rect.top,
     width: rect.width,
-  }).catch((error) => {
-    console.warn('[AdMob] native ad was skipped:', error);
-    // 請求失敗時僅釋放佔用，不派發事件，避免多個 slot 在錯誤情境下互相觸發重試迴圈。
-    if (activeSlot === slot) activeSlot = null;
-  });
+  })
+    .then((result) => (activeSlot === slot && seq === requestSeq ? result : null))
+    .catch((error) => {
+      console.warn('[AdMob] native ad was skipped:', error);
+      // 請求失敗時僅釋放佔用，不派發事件，避免多個 slot 在錯誤情境下互相觸發重試迴圈。
+      if (activeSlot === slot && seq === requestSeq) activeSlot = null;
+      return null;
+    });
+}
+
+export function syncNativeAdInSlot(slot: HTMLElement | null): void {
+  if (!Capacitor.isNativePlatform() || !slot || activeSlot !== slot) return;
+  const rect = slot.getBoundingClientRect();
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
+  const visible = rect.width >= 80 && rect.bottom > 0 && rect.top < viewportHeight;
+  void StartupAd.moveNativeAt({
+    x: rect.left,
+    y: rect.top,
+    visible,
+  }).catch(() => undefined);
 }
 
 /** 廣告槽關閉（倒數結束 / 後門略過）時移除原生廣告層，並派發事件讓其餘可見 slot 接手。 */
-export function hideNativeAdInSlot(): void {
+export function hideNativeAdInSlot(slot?: HTMLElement | null): void {
+  if (slot !== undefined && activeSlot && activeSlot !== slot) return;
   activeSlot = null;
+  requestSeq += 1;
   if (Capacitor.isNativePlatform()) {
     void StartupAd.hideNative().catch(() => undefined);
   }
